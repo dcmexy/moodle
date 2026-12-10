@@ -44,14 +44,26 @@ final class sync_tool_grades_test extends \lti_advantage_testcase {
      *
      * @param string $statuscode the HTTP status code to simulate.
      * @param bool $mockexception whether to simulate an exception during the service call or not.
+     * @param array|null $sentgrades optional array to collect grade payloads.
      * @return sync_grades instance of the task with a mocked ags instance inside.
      */
-    protected function get_task_with_mocked_grade_service($statuscode = '200', $mockexception = false): sync_tool_grades {
+    protected function get_task_with_mocked_grade_service(
+        $statuscode = '200',
+        $mockexception = false,
+        ?array &$sentgrades = null,
+    ): sync_tool_grades {
         $mockgradeservice = $this->getMockBuilder(LtiAssignmentsGradesService::class)
             ->disableOriginalConstructor()
             ->onlyMethods(['putGrade'])
             ->getMock();
-        $mockgradeservice->method('putGrade')->willReturnCallback(function() use ($statuscode, $mockexception) {
+        $mockgradeservice->method('putGrade')->willReturnCallback(function (LtiGrade $grade) use (
+            $statuscode,
+            $mockexception,
+            &$sentgrades,
+        ) {
+            if ($sentgrades !== null) {
+                $sentgrades[] = $grade->getArray();
+            }
             if ($mockexception) {
                 throw new \Exception();
             }
@@ -220,7 +232,8 @@ final class sync_tool_grades_test extends \lti_advantage_testcase {
 
         [$course, $resource] = $this->create_test_environment();
         $launchservice = $this->get_tool_launch_service();
-        $task = $this->get_task_with_mocked_grade_service();
+        $sentgrades = [];
+        $task = $this->get_task_with_mocked_grade_service('200', false, $sentgrades);
 
         // Launch the resource for an instructor which will create the domain objects needed for service calls.
         $teachermocklaunch = $this->get_mock_launch($resource, $this->get_mock_launch_users_with_ids(['1'], false)[0]);
@@ -263,6 +276,32 @@ final class sync_tool_grades_test extends \lti_advantage_testcase {
             $this->assertStringContainsString($expectedtrace, $ob);
         }
 
+        // Set the first grade for student2 to zero and verify that it is sent.
+        $expectedstudent2grade = $this->set_user_grade_for_resource($student2id, 0, $resource);
+        $sentgrades = [];
+
+        ob_start();
+        $task->execute();
+        $ob = ob_get_contents();
+        ob_end_clean();
+        $expectedtraces = [
+            "Starting - LTI Advantage grade sync for shared resource '$resource->id' in course '$course->id'.",
+            "Skipping - Invalid grade for the user '$teacherid', for the resource '$resource->id' and the course " .
+                "'$course->id'.",
+            "Not sent - The grade for the user '$student1id', for the resource '$resource->id' and the course " .
+                "'$course->id' was not sent as the grades are the same.",
+            "Success - The grade '$expectedstudent2grade' for the user '$student2id', for the resource " .
+                "'$resource->id' and the course '$course->id' was sent.",
+            "Completed - Synced grades for tool '$resource->id' in the course '$course->id'. " .
+                "Processed 3 users; sent 1 grades.",
+        ];
+        foreach ($expectedtraces as $expectedtrace) {
+            $this->assertStringContainsString($expectedtrace, $ob);
+        }
+        $this->assertCount(1, $sentgrades);
+        $this->assertSame(0.0, $sentgrades[0]['scoreGiven']);
+        $this->assertSame(100.0, $sentgrades[0]['scoreMaximum']);
+
         // Sync again, verifying no grades are sent because nothing has changed.
         ob_start();
         $task->execute();
@@ -274,8 +313,8 @@ final class sync_tool_grades_test extends \lti_advantage_testcase {
             "'$course->id'.",
             "Not sent - The grade for the user '$student1id', for the resource '$resource->id' and the course ".
                 "'$course->id' was not sent as the grades are the same.",
-            "Skipping - Invalid grade for the user '$student2id', for the resource '$resource->id' and the course ".
-                "'$course->id'.",
+            "Not sent - The grade for the user '$student2id', for the resource '$resource->id' and the course " .
+                "'$course->id' was not sent as the grades are the same.",
             "Completed - Synced grades for tool '$resource->id' in the course '$course->id'. ".
             "Processed 3 users; sent 0 grades."
         ];
@@ -307,6 +346,18 @@ final class sync_tool_grades_test extends \lti_advantage_testcase {
         foreach ($expectedtraces as $expectedtrace) {
             $this->assertStringContainsString($expectedtrace, $ob);
         }
+
+        // A previously sent non-zero grade changing to zero must also be sent.
+        $this->set_user_grade_for_resource($student1id, 0, $resource);
+        ob_start();
+        $task->execute();
+        $ob = ob_get_clean();
+        $this->assertStringContainsString(
+            "Success - The grade '0' for the user '$student1id', for the resource '$resource->id' and the course " .
+                "'$course->id' was sent.",
+            $ob
+        );
+        $this->assertStringContainsString("Processed 3 users; sent 1 grades.", $ob);
     }
 
     /**
@@ -677,9 +728,10 @@ final class sync_tool_grades_test extends \lti_advantage_testcase {
     /**
      * Test grade sync when the attempt to call the service returns an exception or a bad HTTP response code.
      *
+     * @dataProvider failed_grade_values
      * @covers ::execute
      */
-    public function test_sync_grades_failed_service_call(): void {
+    public function test_sync_grades_failed_service_call(float $grade): void {
         $this->resetAfterTest();
         [$course, $resource] = $this->create_test_environment();
         $launchservice = $this->get_tool_launch_service();
@@ -698,7 +750,7 @@ final class sync_tool_grades_test extends \lti_advantage_testcase {
         [$student1id] = $launchservice->user_launches_tool($student1user, $student1mocklaunch);
 
         // Grade student1 in the assign resource.
-        $expectedstudent1grade = $this->set_user_grade_for_resource($student1id, 65, $resource);
+        $expectedstudent1grade = $this->set_user_grade_for_resource($student1id, $grade, $resource);
 
         // Run the sync, verifying that the response error causes a 'Failed' trace but that the task completes.
         ob_start();
@@ -734,6 +786,27 @@ final class sync_tool_grades_test extends \lti_advantage_testcase {
         foreach ($expectedtraces as $expectedtrace) {
             $this->assertStringContainsString($expectedtrace, $ob);
         }
+
+        $task = $this->get_task_with_mocked_grade_service();
+        $task->set_custom_data($resource);
+        ob_start();
+        $task->execute();
+        $ob = ob_get_clean();
+        $this->assertStringContainsString(
+            "Success - The grade '$expectedstudent1grade' for the user '$student1id', for the resource " .
+                "'$resource->id' and the course '$course->id' was sent.",
+            $ob
+        );
+        $this->assertStringContainsString("Processed 2 users; sent 1 grades.", $ob);
+    }
+
+    /**
+     * Grade values to retry after an unsuccessful service call.
+     *
+     * @return array
+     */
+    public static function failed_grade_values(): array {
+        return ['zero' => [0.0], 'non-zero' => [65.0]];
     }
 
     /**

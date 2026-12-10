@@ -50,7 +50,7 @@ final class user_test extends \advanced_testcase {
             $this->assertEquals($expectations['country'], $user->get_country());
             $this->assertEquals($expectations['institution'], $user->get_institution());
             $this->assertEquals($expectations['maildisplay'], $user->get_maildisplay());
-            $this->assertEquals($expectations['lastgrade'], $user->get_lastgrade());
+            $this->assertSame($expectations['lastgrade'], $user->get_lastgrade());
             $this->assertEquals($expectations['lastaccess'], $user->get_lastaccess());
         } else {
             $this->expectException($expectations['exception']);
@@ -87,7 +87,7 @@ final class user_test extends \advanced_testcase {
                     'country' => '',
                     'institution' => '',
                     'maildisplay' => 2,
-                    'lastgrade' => 0.0,
+                    'lastgrade' => null,
                     'lastaccess' => null,
                     'id' => null,
                     'localid' => 2,
@@ -158,7 +158,7 @@ final class user_test extends \advanced_testcase {
                     'country' => 'AU',
                     'institution' => 'My institution',
                     'maildisplay' => 2,
-                    'lastgrade' => 0.0,
+                    'lastgrade' => null,
                     'lastaccess' => null,
                     'resourcelinkid' => null,
                     'localid' => 2,
@@ -258,7 +258,7 @@ final class user_test extends \advanced_testcase {
             $this->assertEquals($expectations['institution'], $user->get_institution());
             $this->assertEquals($expectations['timezone'], $user->get_timezone());
             $this->assertEquals($expectations['maildisplay'], $user->get_maildisplay());
-            $this->assertEquals($expectations['lastgrade'], $user->get_lastgrade());
+            $this->assertSame($expectations['lastgrade'], $user->get_lastgrade());
             $this->assertEquals($expectations['lastaccess'], $user->get_lastaccess());
         } else {
             $this->expectException($expectations['exception']);
@@ -303,7 +303,7 @@ final class user_test extends \advanced_testcase {
                     'country' => 'AU',
                     'institution' => 'platform',
                     'maildisplay' => 1,
-                    'lastgrade' => 0.0,
+                    'lastgrade' => null,
                     'lastaccess' => null
                 ]
             ],
@@ -331,7 +331,7 @@ final class user_test extends \advanced_testcase {
                     'country' => '',
                     'institution' => '',
                     'maildisplay' => 2,
-                    'lastgrade' => 0.0,
+                    'lastgrade' => null,
                     'lastaccess' => null
                 ]
             ],
