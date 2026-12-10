@@ -265,6 +265,28 @@ final class sync_tool_grades_test extends \lti_advantage_testcase {
             $this->assertStringContainsString($expectedtrace, $ob);
         }
 
+        // Set the first grade for student2 to zero and verify that it is sent.
+        $expectedstudent2grade = $this->set_user_grade_for_resource($student2id, 0, $resource);
+
+        ob_start();
+        $task->execute();
+        $ob = ob_get_contents();
+        ob_end_clean();
+        $expectedtraces = [
+            "Starting - LTI Advantage grade sync for shared resource '$resource->id' in course '$course->id'.",
+            "Skipping - Invalid grade for the user '$teacherid', for the resource '$resource->id' and the course " .
+                "'$course->id'.",
+            "Not sent - The grade for the user '$student1id', for the resource '$resource->id' and the course " .
+                "'$course->id' was not sent as the grades are the same.",
+            "Success - The grade '$expectedstudent2grade' for the user '$student2id', for the resource " .
+                "'$resource->id' and the course '$course->id' was sent.",
+            "Completed - Synced grades for tool '$resource->id' in the course '$course->id'. " .
+                "Processed 3 users; sent 1 grades.",
+        ];
+        foreach ($expectedtraces as $expectedtrace) {
+            $this->assertStringContainsString($expectedtrace, $ob);
+        }
+
         // Sync again, verifying no grades are sent because nothing has changed.
         ob_start();
         $task->execute();
@@ -276,8 +298,8 @@ final class sync_tool_grades_test extends \lti_advantage_testcase {
             "'$course->id'.",
             "Not sent - The grade for the user '$student1id', for the resource '$resource->id' and the course ".
                 "'$course->id' was not sent as the grades are the same.",
-            "Skipping - Invalid grade for the user '$student2id', for the resource '$resource->id' and the course ".
-                "'$course->id'.",
+            "Not sent - The grade for the user '$student2id', for the resource '$resource->id' and the course " .
+            "'$course->id' was not sent as the grades are the same.",
             "Completed - Synced grades for tool '$resource->id' in the course '$course->id'. ".
             "Processed 3 users; sent 0 grades."
         ];

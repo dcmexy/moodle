@@ -68,7 +68,7 @@ class user {
     /** @var string language code of the user. */
     private $lang;
 
-    /** @var float the user's last grade value. */
+    /** @var float|null the user's last grade value, or null if no grade has been sent. */
     private $lastgrade;
 
     /** @var int|null the user's last access unix timestamp, or null if they have not accessed the resource yet.*/
@@ -116,7 +116,7 @@ class user {
         $this->set_timezone($timezone);
         $maildisplay = $maildisplay ?? ($CFG->defaultpreference_maildisplay ?? 2);
         $this->set_maildisplay($maildisplay);
-        $this->lastgrade = $lastgrade ?? 0.0;
+        $this->lastgrade = $lastgrade;
         $this->lastaccess = $lastaccess;
         $this->resourcelinkid = $resourcelinkid;
         $this->id = $id;
@@ -379,9 +379,9 @@ class user {
     /**
      * Get the last grade value for this user.
      *
-     * @return float the float grade.
+     * @return float|null the float grade, or null if no grade has been sent.
      */
-    public function get_lastgrade(): float {
+    public function get_lastgrade(): ?float {
         return $this->lastgrade;
     }
 
